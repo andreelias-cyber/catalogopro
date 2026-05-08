@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Catálogo Online</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Arial,sans-serif;background:#e8e8e8;overflow-x:hidden}
+
+#topbar{position:fixed;top:0;left:0;right:0;z-index:1000;background:#1a3c5e;color:#fff;display:flex;align-items:center;gap:12px;padding:10px 20px;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+#catTitle{font-size:15px;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cartBtn{background:#f5a623;color:#000;border:none;border-radius:8px;padding:8px 16px;font-weight:700;font-size:14px;cursor:pointer;display:flex;align-items:center;gap:8px;white-space:nowrap;flex-shrink:0}
+#cartBtn:hover{background:#e8891a}
+#cartBadge{background:#000;color:#f5a623;border-radius:50%;width:20px;height:20px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800}
+
+#loadScreen{position:fixed;inset:0;z-index:2000;background:#1a3c5e;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:20px}
+.load-logo{font-size:22px;font-weight:800;color:#fff}.load-logo span{color:#f5a623}
+.spinner{width:44px;height:44px;border:4px solid rgba(255,255,255,.2);border-top-color:#f5a623;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loadMsg{font-size:14px;color:rgba(255,255,255,.6);text-align:center;max-width:280px}
+.load-bar{width:220px;height:3px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden}
+.load-fill{height:100%;background:#f5a623;border-radius:3px;width:0%;transition:width .4s ease}
+
+#errScreen{display:none;position:fixed;inset:0;z-index:2000;background:#1a3c5e;align-items:center;justify-content:center;flex-direction:column;gap:16px;text-align:center;padding:40px}
+#errScreen .icon{font-size:56px}
+#errScreen h2{color:#fff;font-size:22px}
+#errScreen p{color:rgba(255,255,255,.55);font-size:14px;max-width:340px;line-height:1.6}
+
+#viewer{display:none;margin-top:56px;padding-bottom:72px}
+#canvasContainer{text-align:center;padding:16px}
+.page-wrap{position:relative;display:inline-block;box-shadow:0 4px 24px rgba(0,0,0,.25)}
+#pdfCanvas{display:block;max-width:100%;height:auto}
+#overlayDiv{position:absolute;top:0;left:0;pointer-events:none}
+
+/* AI scanning indicator */
+#aiStatus{
+  position:fixed;top:64px;left:50%;transform:translateX(-50%);
+  background:rgba(26,60,94,.95);color:#fff;
+  padding:8px 18px;border-radius:20px;font-size:13px;font-weight:600;
+  z-index:900;display:none;align-items:center;gap:8px;
+  box-shadow:0 4px 16px rgba(0,0,0,.3);
+  white-space:nowrap;
+}
+.ai-dot{width:8px;height:8px;background:#f5a623;border-radius:50%;animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.8)}}
+
+/* ADD BUTTON */
+.add-btn{
+  position:absolute;background:rgba(26,60,94,.92);color:#fff;
+  border:2px solid rgba(255,255,255,.3);border-radius:8px;
+  font-weight:700;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:4px;
+  pointer-events:auto;transition:background .15s,transform .1s;
+  white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.4);
+  font-size:12px;padding:4px 10px;
+}
+.add-btn:hover{background:#f5a623;color:#000;border-color:#f5a623;transform:scale(1.05)}
+
+/* QTY CONTROL */
+.qty-wrap{
+  position:absolute;display:flex;align-items:center;justify-content:center;
+  pointer-events:auto;gap:2px;background:rgba(26,60,94,.95);
+  border-radius:8px;padding:3px;box-shadow:0 2px 8px rgba(0,0,0,.4);
+}
+.qty-wrap button{background:#f5a623;color:#000;border:none;border-radius:5px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s;flex-shrink:0;font-size:14px}
+.qty-wrap button:hover{background:#e8891a}
+.qty-num{background:rgba(255,255,255,.15);color:#fff;font-weight:800;border-radius:5px;text-align:center;flex:1;font-size:12px}
+
+
+
+#navBar{position:fixed;bottom:0;left:0;right:0;z-index:1000;background:#1a3c5e;padding:10px 16px;display:none;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+#navBar button{background:#f5a623;color:#000;border:none;border-radius:6px;padding:8px 14px;font-weight:700;cursor:pointer;font-size:13px;transition:background .15s}
+#navBar button:hover{background:#e8891a}
+#navBar button:disabled{background:#2d5a82;color:#5a7a9a;cursor:default}
+.page-input-wrap{display:flex;align-items:center;gap:6px;color:#fff;font-size:13px}
+#jumpInput{width:50px;text-align:center;padding:6px;border-radius:6px;border:none;font-size:14px;font-weight:700}
+
+#scrim{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1500}
+#scrim.open{display:block}
+#cartDrawer{position:fixed;right:-430px;top:0;bottom:0;width:420px;max-width:100vw;background:#fff;z-index:1501;display:flex;flex-direction:column;transition:right .3s cubic-bezier(.4,0,.2,1);box-shadow:-6px 0 30px rgba(0,0,0,.18)}
+#cartDrawer.open{right:0}
+.cart-hdr{background:#1a3c5e;color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+.cart-hdr h2{font-size:17px;font-weight:700}
+.xcart{background:rgba(255,255,255,.15);border:none;color:#fff;width:33px;height:33px;border-radius:6px;cursor:pointer;font-size:19px;display:flex;align-items:center;justify-content:center}
+.xcart:hover{background:rgba(255,255,255,.25)}
+#cartItems{flex:1;overflow-y:auto;padding:12px 16px}
+.ci{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid #f0f0f0}
+.ci:last-child{border-bottom:none}
+.ci-info{flex:1;min-width:0}
+.ci-code{font-size:10px;color:#aaa;margin-bottom:1px}
+.ci-name{font-size:13px;font-weight:600;color:#222;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ci-unit{font-size:12px;color:#888;margin-top:1px}
+.ci-ctrl{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.ci-ctrl button{background:#f5a623;color:#000;border:none;border-radius:4px;width:26px;height:26px;cursor:pointer;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.ci-ctrl span{font-size:13px;font-weight:700;min-width:22px;text-align:center}
+.ci-sub{font-size:13px;font-weight:700;color:#1a3c5e;white-space:nowrap;flex-shrink:0}
+.rmbtn{background:none;border:none;color:#ccc;cursor:pointer;font-size:16px;padding:4px;flex-shrink:0}
+.rmbtn:hover{color:#e44}
+.cart-empty{text-align:center;padding:60px 20px;color:#bbb;font-size:14px;line-height:2.2}
+.cart-empty .ce-icon{font-size:48px;display:block;margin-bottom:8px}
+.cart-ftr{border-top:2px solid #f0f0f0;padding:16px 20px;flex-shrink:0}
+.cart-total-row{display:flex;justify-content:space-between;font-size:17px;font-weight:700;color:#1a3c5e;margin-bottom:14px}
+.finbtn{width:100%;background:#f5a623;color:#000;border:none;border-radius:9px;padding:14px;font-size:15px;font-weight:700;cursor:pointer;transition:background .2s;margin-bottom:8px}
+.finbtn:hover{background:#e8891a}
+.clrbtn{width:100%;background:none;border:1px solid #e8e8e8;color:#aaa;border-radius:7px;padding:9px;font-size:12px;cursor:pointer;transition:all .15s}
+.clrbtn:hover{border-color:#e44;color:#e44}
+
+#orderModal{display:none;position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.7);align-items:center;justify-content:center;padding:20px}
+#orderModal.open{display:flex}
+.obox{background:#fff;border-radius:16px;width:100%;max-width:500px;max-height:92vh;overflow-y:auto;padding:28px;animation:popIn .25s ease}
+@keyframes popIn{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
+.obox h2{font-size:19px;color:#1a3c5e;margin-bottom:16px;font-weight:700}
+.osum{background:#f7f7f7;border-radius:10px;padding:13px;margin-bottom:16px;max-height:130px;overflow-y:auto;font-size:13px}
+.osi{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #ececec;gap:10px}
+.osi:last-child{border-bottom:none;font-weight:700;color:#1a3c5e;padding-top:8px;margin-top:4px}
+.osi span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.osi span:last-child{flex-shrink:0}
+.fg{margin-bottom:13px}
+.fg label{display:block;font-size:11px;font-weight:700;color:#999;margin-bottom:5px;text-transform:uppercase;letter-spacing:.8px}
+.fg input,.fg textarea{width:100%;padding:11px 13px;border:1.5px solid #e8e8e8;border-radius:8px;font-size:14px;outline:none;font-family:Arial;transition:border-color .2s}
+.fg input:focus,.fg textarea:focus{border-color:#1a3c5e}
+.fg textarea{resize:vertical}
+.frow2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mbtns{display:flex;gap:10px;margin-top:16px}
+.bcnl{flex:1;background:none;border:1.5px solid #e8e8e8;color:#888;padding:12px;border-radius:8px;cursor:pointer;font-size:14px}
+.bcnl:hover{border-color:#aaa;color:#444}
+.bok{flex:2;background:#1a3c5e;color:#fff;border:none;padding:12px;border-radius:8px;cursor:pointer;font-size:15px;font-weight:700}
+.bok:hover{background:#0f2a45}
+.sbox{text-align:center;padding:20px 0}
+.sbox .si{font-size:58px;margin-bottom:14px;display:block}
+.sbox h3{color:#2e7d52;font-size:21px;font-weight:700;margin-bottom:8px}
+.sbox p{color:#777;font-size:14px;line-height:1.6;margin-bottom:20px}
+.wabtn{display:inline-flex;align-items:center;gap:9px;background:#25d366;color:#fff;text-decoration:none;border-radius:9px;padding:13px 24px;font-weight:700;font-size:15px}
+.wabtn:hover{background:#1ebe5d}
+.npbtn{display:block;width:100%;margin-top:10px;background:none;border:1.5px solid #e8e8e8;color:#999;border-radius:8px;padding:11px;font-size:13px;cursor:pointer}
+.npbtn:hover{border-color:#1a3c5e;color:#1a3c5e}
+
+
+
+@media(max-width:480px){#navBar{gap:6px;padding:8px 10px}#navBar button{padding:7px 10px;font-size:12px}#jumpInput{width:42px}}
+</style>
+</head>
+<body>
+
+<div id="loadScreen">
+  <div class="load-logo">Catálogo<span>PRO</span></div>
+  <div class="spinner"></div>
+  <div class="load-bar"><div class="load-fill" id="loadFill"></div></div>
+  <div id="loadMsg">Carregando catálogo...</div>
+</div>
+
+<div id="errScreen">
+  <div class="icon">😕</div>
+  <h2>Catálogo não encontrado</h2>
+  <p id="errMsg">Este link pode ter expirado ou o catálogo foi removido.</p>
+</div>
+
+<div id="aiStatus">
+  <div class="ai-dot"></div>
+  <span id="aiStatusText">IA analisando página...</span>
+</div>
+
+<div id="topbar" style="display:none">
+  <div id="catTitle">Catálogo</div>
+  <button id="cartBtn" onclick="openCart()">🛒 Carrinho <span id="cartBadge">0</span></button>
+</div>
+
+<div id="viewer">
+  <div id="canvasContainer">
+    <div class="page-wrap" id="pageWrap">
+      <canvas id="pdfCanvas"></canvas>
+      <div id="overlayDiv"></div>
+    </div>
+  </div>
+</div>
+
+<div id="navBar">
+  <button id="bFirst" onclick="goPage(1)">⟪</button>
+  <button id="bPrev"  onclick="goPage(cur-1)">‹ Ant.</button>
+  <div class="page-input-wrap">Pág. <input id="jumpInput" type="number" min="1" onchange="goPage(parseInt(this.value))"> de <span id="totPgs">-</span></div>
+  <button id="bNext" onclick="goPage(cur+1)">Próx. ›</button>
+  <button id="bLast" onclick="goPage(totPgsN)">⟫</button>
+</div>
+
+<div id="scrim" onclick="closeCart()"></div>
+<div id="cartDrawer">
+  <div class="cart-hdr"><h2>🛒 Carrinho de Compras</h2><button class="xcart" onclick="closeCart()">✕</button></div>
+  <div id="cartItems"></div>
+  <div class="cart-ftr" id="cartFtr" style="display:none">
+    <div class="cart-total-row"><span>Total do pedido</span><span id="cartTot">R$ 0,00</span></div>
+    <button class="finbtn" onclick="openOrder()">Finalizar Pedido →</button>
+    <button class="clrbtn" onclick="clearCart()">Limpar carrinho</button>
+  </div>
+</div>
+
+<div id="orderModal">
+  <div class="obox">
+    <div id="oForm">
+      <h2>📋 Finalizar Pedido</h2>
+      <div class="osum" id="oSum"></div>
+      <div class="frow2">
+        <div class="fg"><label>Nome *</label><input id="fName" type="text" placeholder="Seu nome completo"></div>
+        <div class="fg"><label>Empresa</label><input id="fCo" type="text" placeholder="Opcional"></div>
+      </div>
+      <div class="frow2">
+        <div class="fg"><label>WhatsApp *</label><input id="fPhone" type="tel" placeholder="(16) 99999-9999"></div>
+        <div class="fg"><label>E-mail</label><input id="fEmail" type="email" placeholder="email@exemplo.com"></div>
+      </div>
+      <div class="fg"><label>Endereço de entrega</label><input id="fAddr" type="text" placeholder="Rua, número, bairro, cidade"></div>
+      <div class="fg"><label>Observações</label><textarea id="fObs" rows="3" placeholder="Forma de pagamento, prazo, etc."></textarea></div>
+      <div class="mbtns">
+        <button class="bcnl" onclick="closeOrder()">Cancelar</button>
+        <button class="bok"  onclick="confirmOrder()">Confirmar Pedido ✓</button>
+      </div>
+    </div>
+    <div class="sbox" id="oSuccess" style="display:none">
+      <span class="si">✅</span>
+      <h3>Pedido Registrado!</h3>
+      <p>Seu pedido foi enviado com sucesso.<br>O vendedor entrará em contato em breve.</p>
+      <a id="waLink" class="wabtn" target="_blank">💬 Enviar via WhatsApp</a>
+      <button class="npbtn" onclick="newOrder()">Fazer novo pedido</button>
+    </div>
+  </div>
+</div>
+
+
+
+<script>
+var SUPABASE_URL      = 'https://jzparydgucxsqlofhcut.supabase.co';
+var SUPABASE_ANON_KEY = 'sb_publishable_YD-57J7SDvla4vKPS45xCg_bNTGJTpu';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+var sb       = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+var pdfDoc   = null;
+var cur      = 1;
+var totPgsN  = 0;
+var cart     = {};
+var catalog  = null;
+var pageCache = {};   // cache AI results per page number
+var analyzing = false;
+
+// ── GROQ API ──────────────────────────────────────────────
+var GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+var GROQ_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
+
+function setLoad(msg, pct){
+  document.getElementById('loadMsg').textContent  = msg;
+  document.getElementById('loadFill').style.width = pct + '%';
+}
+
+function showErr(msg){
+  document.getElementById('loadScreen').style.display = 'none';
+  document.getElementById('errScreen').style.display  = 'flex';
+  if(msg) document.getElementById('errMsg').textContent = msg;
+}
+
+async function init(){
+  var params = new URLSearchParams(window.location.search);
+  var slug   = params.get('id');
+  if(!slug) return showErr('Nenhum ID de catálogo informado na URL.');
+
+  try {
+    setLoad('Buscando catálogo...', 15);
+    var {data, error} = await sb
+      .from('catalogs')
+      .select('name,whatsapp,pdf_url,layout_json')
+      .eq('slug', slug)
+      .single();
+
+    if(error || !data) return showErr('Catálogo não encontrado ou link inválido.');
+
+    var layout = {};
+    try { layout = JSON.parse(data.layout_json || '{}'); } catch(e){}
+
+    catalog = {
+      name:      data.name,
+      whatsapp:  data.whatsapp,
+      pdfUrl:    data.pdf_url,
+      groqKey: layout.groqKey || ''
+    };
+
+    document.getElementById('catTitle').textContent = catalog.name;
+    document.title = catalog.name + ' — CatálogoPRO';
+
+    setLoad('Baixando PDF...', 30);
+    var response = await fetch(catalog.pdfUrl);
+    if(!response.ok) throw new Error('Não foi possível baixar o PDF.');
+
+    var total    = parseInt(response.headers.get('content-length') || 0);
+    var reader   = response.body.getReader();
+    var chunks   = []; var received = 0;
+    while(true){
+      var res = await reader.read();
+      if(res.done) break;
+      chunks.push(res.value);
+      received += res.value.length;
+      if(total) setLoad('Baixando... ' + Math.round(received/1024) + 'KB', 30 + Math.round((received/total)*50));
+    }
+
+    var buf = await new Blob(chunks).arrayBuffer();
+    setLoad('Renderizando...', 85);
+    pdfDoc  = await pdfjsLib.getDocument({data: buf}).promise;
+    totPgsN = pdfDoc.numPages;
+
+    document.getElementById('totPgs').textContent = totPgsN;
+    document.getElementById('jumpInput').max      = totPgsN;
+
+    setLoad('Pronto!', 100);
+    setTimeout(function(){
+      document.getElementById('loadScreen').style.display = 'none';
+      document.getElementById('topbar').style.display     = 'flex';
+      document.getElementById('viewer').style.display     = 'block';
+      document.getElementById('navBar').style.display     = 'flex';
+      goPage(1);
+    }, 300);
+
+  } catch(err){ showErr(err.message); }
+}
+
+// ── PAGE RENDERING ────────────────────────────────────────
+
+var analyzeTimer = null;  // debounce timer for AI analysis
+
+function goPage(n){
+  if(!pdfDoc) return;
+  n = Math.max(1, Math.min(totPgsN, n || 1));
+  cur = n;
+  document.getElementById('jumpInput').value = n;
+  document.getElementById('bFirst').disabled = n <= 1;
+  document.getElementById('bPrev').disabled  = n <= 1;
+  document.getElementById('bNext').disabled  = n >= totPgsN;
+  document.getElementById('bLast').disabled  = n >= totPgsN;
+
+  // Cancel any pending AI analysis (user is still navigating)
+  if(analyzeTimer){ clearTimeout(analyzeTimer); analyzeTimer = null; }
+
+  pdfDoc.getPage(n).then(function(page){
+    var containerW = document.getElementById('canvasContainer').clientWidth - 16;
+    var vp0 = page.getViewport({scale: 1});
+    // Use higher scale for better quality, especially on mobile/retina
+    var devicePixelRatio = window.devicePixelRatio || 1;
+    var sc  = Math.min(containerW / vp0.width, 2.5) * Math.min(devicePixelRatio, 2);
+    var vp  = page.getViewport({scale: sc});
+
+    var canvas = document.getElementById('pdfCanvas');
+    canvas.width  = vp.width;
+    canvas.height = vp.height;
+    // Scale canvas display size back down so it fits container
+    canvas.style.width  = Math.round(vp.width  / Math.min(devicePixelRatio, 2)) + 'px';
+    canvas.style.height = Math.round(vp.height / Math.min(devicePixelRatio, 2)) + 'px';
+
+    page.render({canvasContext: canvas.getContext('2d'), viewport: vp}).promise.then(function(){
+      // If already cached, show buttons immediately — no AI call needed
+      if(pageCache[n]){
+        renderButtons(pageCache[n], vp.width, vp.height, sc);
+        return;
+      }
+
+      // Wait 2 seconds after user stops navigating before calling AI
+      // This prevents wasting quota when user flips through pages quickly
+      analyzeTimer = setTimeout(function(){
+        analyzeTimer = null;
+        // Only analyze if user is still on this page
+        if(cur === n) analyzePageWithAI(page, vp, sc, n);
+      }, 2000);
+    });
+    window.scrollTo(0, 0);
+  });
+}
+
+// Convert page to base64 image
+async function pageToBase64(page, scale){
+  var vp     = page.getViewport({scale: scale});
+  var canvas = document.createElement('canvas');
+  canvas.width  = vp.width;
+  canvas.height = vp.height;
+  await page.render({canvasContext: canvas.getContext('2d'), viewport: vp}).promise;
+  return {
+    base64: canvas.toDataURL('image/jpeg', 0.82).split(',')[1],
+    width:  vp.width,
+    height: vp.height
+  };
+}
+
+
+
+// ── GROQ VISION: detect products on page image ───────────
+async function callGroq(base64img, pageW, pageH, pageNum){
+  var key = catalog.groqKey;
+  if(!key){ console.error('Groq key not configured'); return []; }
+
+  var prompt = 'Esta e a pagina ' + pageNum + ' de um catalogo de produtos. '
+    + 'Identifique TODOS os produtos visiveis na imagem. '
+    + 'IMPORTANTE: para x, y, w, h considere a celula COMPLETA de cada produto, '
+    + 'incluindo foto, nome, descricao, codigo e preco — nao apenas a foto. '
+    + 'Para cada produto retorne: '
+    + 'code (codigo numerico do produto se visivel, senao null), '
+    + 'name (nome completo do produto), '
+    + 'price (preco como numero sem simbolo de moeda, ex: 12.90, senao null), '
+    + 'x (posicao X do CENTRO da celula completa do produto em pixels inteiro), '
+    + 'y (posicao Y do CENTRO da celula completa do produto em pixels inteiro), '
+    + 'w (largura da celula completa do produto em pixels inteiro), '
+    + 'h (altura da celula completa incluindo foto+descricao+preco em pixels inteiro). '
+    + 'A imagem tem ' + Math.round(pageW) + 'x' + Math.round(pageH) + ' pixels. '
+    + 'Retorne SOMENTE JSON valido sem markdown: {"products":[...]}';
+
+  try {
+    var res = await fetch(GROQ_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + key
+      },
+      body: JSON.stringify({
+        model: GROQ_MODEL,
+        messages: [{
+          role: 'user',
+          content: [
+            {type: 'image_url', image_url: {url: 'data:image/jpeg;base64,' + base64img}},
+            {type: 'text', text: prompt}
+          ]
+        }],
+        max_tokens: 2048,
+        temperature: 0
+      })
+    });
+
+    if(!res.ok){
+      var errText = await res.text();
+      console.error('Groq HTTP ' + res.status + ':', errText.slice(0,200));
+      return [];
+    }
+
+    var data = await res.json();
+    var text = data.choices[0].message.content.trim()
+                   .replace(/```json/g,'').replace(/```/g,'').trim();
+
+    console.log('Groq OK page ' + pageNum + ':', text.slice(0,120));
+
+    try {
+      var parsed = JSON.parse(text);
+      return parsed.products || [];
+    } catch(e){
+      console.warn('JSON parse error page ' + pageNum + ':', text.slice(0,200));
+      return [];
+    }
+
+  } catch(err){
+    console.error('Groq fetch error page ' + pageNum + ':', err.message);
+    return [];
+  }
+}
+
+async function analyzePageWithAI(page, vp, sc, pageNum){
+  if(analyzing) return;
+  analyzing = true;
+
+  // Show AI status indicator
+  var aiStatus = document.getElementById('aiStatus');
+  document.getElementById('aiStatusText').textContent = 'IA analisando página ' + pageNum + '...';
+  aiStatus.style.display = 'flex';
+
+  try {
+    var imgData  = await pageToBase64(page, sc);
+    var products = await callGroq(imgData.base64, imgData.width, imgData.height, pageNum);
+
+    console.log('Page ' + pageNum + ': found ' + products.length + ' products', products);
+
+    // Cache result
+    pageCache[pageNum] = products;
+
+    // Only render if we're still on this page
+    if(cur === pageNum){
+      renderButtons(products, vp.width, vp.height, sc);
+    }
+  } catch(err){
+    console.error('AI error on page ' + pageNum + ':', err.message);
+  } finally {
+    analyzing = false;
+    aiStatus.style.display = 'none';
+  }
+}
+
+function renderButtons(products, canvasW, canvasH, sc){
+  var ov = document.getElementById('overlayDiv');
+  ov.innerHTML = '';
+  // Overlay must match the CSS display size, not the pixel buffer size
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  ov.style.width  = Math.round(canvasW  / dpr) + 'px';
+  ov.style.height = Math.round(canvasH / dpr) + 'px';
+
+  if(!products || !products.length) return;
+
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  products.forEach(function(prod, idx){
+    if(!prod || !prod.name) return;
+
+    var key  = prod.code ? String(prod.code) : ('p' + cur + '_' + idx);
+    // prod coords are in canvas pixels (sc includes DPR)
+    // divide by DPR to get display pixels for overlay positioning
+    var cx   = (prod.x || 0) / dpr;
+    var cy   = (prod.y || 0) / dpr;
+    var pw   = (prod.w || 120) / dpr;
+    var ph   = (prod.h || 120) / dpr;
+
+    // Button size proportional to product area
+    var btnW = Math.min(Math.max(pw * 0.75, 88), 150);
+    var btnH = Math.max(24, Math.min(34, ph * 0.08));
+
+    // Place button at absolute bottom of full product cell
+    // AI returns h covering image only; real cell extends ~80% more below
+    // So real cell bottom ≈ cy + ph * 1.3
+    var realCellBottom = cy + (ph * 1.3);
+    var btnX = cx - (btnW / 2);
+    var btnY = realCellBottom - btnH - 2;
+
+    // Keep within canvas
+    btnX = Math.max(2, Math.min(canvasW - btnW - 2, btnX));
+    btnY = Math.max(2, Math.min(canvasH - btnH - 2, btnY));
+
+    placeBtn(ov, key, prod, btnX, btnY, btnW, btnH);
+  });
+}
+
+function placeBtn(container, key, prod, left, top, w, h){
+  var old = document.getElementById('btn-' + key);
+  if(old) old.remove();
+
+  var qty = cart[key] ? cart[key].qty : 0;
+  var el  = document.createElement('div');
+  el.id   = 'btn-' + key;
+
+  if(qty === 0){
+    el.className = 'add-btn';
+    el.style.cssText = 'left:'+left+'px;top:'+top+'px;width:'+w+'px;height:'+h+'px';
+    el.innerHTML = '<span style="font-size:15px;font-weight:900">+</span> Adicionar';
+    el.onclick = function(){ addItem(key, prod); };
+  } else {
+    el.className = 'qty-wrap';
+    el.style.cssText = 'left:'+left+'px;top:'+top+'px;width:'+w+'px;height:'+h+'px';
+    var bs = Math.round(h * 0.85);
+    el.innerHTML =
+      '<button data-k="'+key+'" data-d="-1" style="width:'+bs+'px;height:'+bs+'px">−</button>'+
+      '<span class="qty-num" style="height:'+bs+'px;line-height:'+bs+'px">'+qty+'</span>'+
+      '<button data-k="'+key+'" data-d="1"  style="width:'+bs+'px;height:'+bs+'px">+</button>';
+    el.addEventListener('click', function(e){
+      var b = e.target.closest('button');
+      if(b) changeQty(b.getAttribute('data-k'), parseInt(b.getAttribute('data-d')), prod);
+    });
+  }
+  container.appendChild(el);
+}
+
+// ── CART ──────────────────────────────────────────────────
+
+function addItem(key, prod){
+  if(!cart[key]) cart[key] = {key:key, code:prod.code||key, name:prod.name||'Produto', price:prod.price||0, qty:0};
+  cart[key].qty++;
+  updateBadge();
+  refreshBtn(key, prod);
+}
+
+function changeQty(key, d, prod){
+  if(!cart[key]) return;
+  cart[key].qty += d;
+  if(cart[key].qty <= 0) delete cart[key];
+  updateBadge();
+  refreshBtn(key, prod);
+  if(document.getElementById('cartDrawer').classList.contains('open')) renderCart();
+}
+
+function refreshBtn(key, prod){
+  var el = document.getElementById('btn-' + key);
+  if(!el) return;
+  placeBtn(el.parentNode, key, prod,
+    parseFloat(el.style.left), parseFloat(el.style.top),
+    parseFloat(el.style.width), parseFloat(el.style.height));
+}
+
+function updateBadge(){
+  var n = 0;
+  for(var k in cart) n += cart[k].qty;
+  document.getElementById('cartBadge').textContent = n;
+}
+
+function fmt(v){ return (v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); }
+
+function renderCart(){
+  var items = document.getElementById('cartItems');
+  var ftr   = document.getElementById('cartFtr');
+  var keys  = Object.keys(cart);
+
+  if(!keys.length){
+    items.innerHTML = '<div class="cart-empty"><span class="ce-icon">🛒</span>Carrinho vazio.<br>Adicione produtos do catálogo.</div>';
+    ftr.style.display = 'none'; return;
+  }
+
+  ftr.style.display = 'flex'; ftr.style.flexDirection = 'column';
+  items.innerHTML = '';
+  var total = 0;
+
+  keys.forEach(function(key){
+    var it  = cart[key];
+    var sub = it.price * it.qty;
+    total  += sub;
+    var div = document.createElement('div');
+    div.className = 'ci';
+    div.innerHTML =
+      '<div class="ci-info">'+
+        '<div class="ci-code">#'+it.code+'</div>'+
+        '<div class="ci-name">'+it.name+'</div>'+
+        '<div class="ci-unit">'+fmt(it.price)+' / un.</div>'+
+      '</div>'+
+      '<div class="ci-ctrl">'+
+        '<button data-cc="'+key+'" data-cd="-1">−</button>'+
+        '<span>'+it.qty+'</span>'+
+        '<button data-cc="'+key+'" data-cd="1">+</button>'+
+      '</div>'+
+      '<div class="ci-sub">'+fmt(sub)+'</div>'+
+      '<button class="rmbtn" data-rm="'+key+'">🗑</button>';
+    items.appendChild(div);
+  });
+  document.getElementById('cartTot').textContent = fmt(total);
+}
+
+document.getElementById('cartItems').addEventListener('click', function(e){
+  var b = e.target.closest('button'); if(!b) return;
+  var rm = b.getAttribute('data-rm');
+  var cc = b.getAttribute('data-cc');
+  var cd = b.getAttribute('data-cd');
+  if(rm){ delete cart[rm]; updateBadge(); renderCart(); var el=document.getElementById('btn-'+rm); if(el) el.remove(); }
+  else if(cc){ changeQty(cc, parseInt(cd), cart[cc]||{}); renderCart(); }
+});
+
+function openCart(){ document.getElementById('scrim').classList.add('open'); document.getElementById('cartDrawer').classList.add('open'); renderCart(); }
+function closeCart(){ document.getElementById('scrim').classList.remove('open'); document.getElementById('cartDrawer').classList.remove('open'); }
+
+function clearCart(){
+  if(!confirm('Limpar todo o carrinho?')) return;
+  cart = {}; updateBadge(); renderCart();
+  document.getElementById('overlayDiv').innerHTML = '';
+  if(pageCache[cur]) renderButtons(pageCache[cur], parseFloat(document.getElementById('pdfCanvas').width), parseFloat(document.getElementById('pdfCanvas').height), 1);
+}
+
+// ── ORDER ─────────────────────────────────────────────────
+
+function openOrder(){
+  closeCart();
+  var sum = document.getElementById('oSum');
+  sum.innerHTML = '';
+  var total = 0;
+  Object.keys(cart).forEach(function(key){
+    var it = cart[key], sub = it.price * it.qty;
+    total += sub;
+    var row = document.createElement('div');
+    row.className = 'osi';
+    row.innerHTML = '<span>'+it.qty+'x '+it.name.split(' ').slice(0,4).join(' ')+'</span><span>'+fmt(sub)+'</span>';
+    sum.appendChild(row);
+  });
+  var tr = document.createElement('div');
+  tr.className = 'osi';
+  tr.innerHTML = '<span>TOTAL</span><span>'+fmt(total)+'</span>';
+  sum.appendChild(tr);
+  document.getElementById('oForm').style.display    = 'block';
+  document.getElementById('oSuccess').style.display = 'none';
+  document.getElementById('orderModal').classList.add('open');
+}
+
+function closeOrder(){ document.getElementById('orderModal').classList.remove('open'); }
+
+function confirmOrder(){
+  var name  = document.getElementById('fName').value.trim();
+  var phone = document.getElementById('fPhone').value.trim();
+  if(!name)  { alert('Informe seu nome.'); return; }
+  if(!phone) { alert('Informe seu WhatsApp.'); return; }
+
+  var msg = '*NOVO PEDIDO — ' + catalog.name + '*\n\n';
+  msg += '*Cliente:* ' + name + '\n';
+  var co = document.getElementById('fCo').value.trim();
+  if(co)  msg += '*Empresa:* ' + co + '\n';
+  msg += '*WhatsApp:* ' + phone + '\n';
+  var em = document.getElementById('fEmail').value.trim();
+  if(em)  msg += '*E-mail:* ' + em + '\n';
+  var ad = document.getElementById('fAddr').value.trim();
+  if(ad)  msg += '*Endereço:* ' + ad + '\n';
+  msg += '\n*ITENS DO PEDIDO:*\n';
+
+  var total = 0;
+  Object.keys(cart).forEach(function(key){
+    var it = cart[key], sub = it.price * it.qty;
+    total += sub;
+    msg += '• ' + it.qty + 'x ' + it.name;
+    if(it.price) msg += ' — ' + fmt(sub);
+    msg += '\n';
+  });
+  msg += '\n*TOTAL: ' + fmt(total) + '*';
+  var obs = document.getElementById('fObs').value.trim();
+  if(obs) msg += '\n\n*Obs:* ' + obs;
+
+  document.getElementById('waLink').href =
+    'https://wa.me/' + catalog.whatsapp + '?text=' + encodeURIComponent(msg);
+  document.getElementById('oForm').style.display    = 'none';
+  document.getElementById('oSuccess').style.display = 'block';
+}
+
+function newOrder(){
+  closeOrder();
+  cart = {}; updateBadge(); goPage(cur);
+}
+
+function showToast(msg){ /* disabled */ }
+
+document.addEventListener('keydown', function(e){
+  if(document.getElementById('orderModal').classList.contains('open')) return;
+  if(document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  if(e.key==='ArrowRight'||e.key==='ArrowDown') goPage(cur+1);
+  if(e.key==='ArrowLeft' ||e.key==='ArrowUp')   goPage(cur-1);
+});
+window.addEventListener('resize', function(){ if(pdfDoc) goPage(cur); });
+
+init();
+</script>
+</body>
+</html>

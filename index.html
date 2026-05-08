@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CatálogoPRO — Transforme seu PDF em loja</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+:root{--ink:#0d0d0d;--paper:#faf8f4;--cream:#f2ede4;--accent:#e8440a;--muted:#7a7065;--border:#e0d8cc}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Instrument Sans',sans-serif;background:var(--paper);color:var(--ink);min-height:100vh}
+nav{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;justify-content:space-between;padding:16px 48px;background:rgba(250,248,244,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
+.logo{font-family:'Syne',sans-serif;font-weight:800;font-size:20px;color:var(--ink);text-decoration:none}
+.logo span{color:var(--accent)}
+.hero{padding:140px 48px 80px;max-width:860px;margin:0 auto;text-align:center}
+.badge{display:inline-flex;align-items:center;gap:8px;background:var(--cream);border:1px solid var(--border);padding:6px 14px;border-radius:20px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:24px}
+.badge span{width:7px;height:7px;background:var(--accent);border-radius:50%;display:inline-block}
+h1{font-family:'Syne',sans-serif;font-size:clamp(36px,5vw,58px);font-weight:800;line-height:1.05;letter-spacing:-1.5px;margin-bottom:20px}
+h1 em{font-style:normal;color:var(--accent)}
+.hero p{font-size:17px;color:var(--muted);line-height:1.7;margin-bottom:40px;max-width:540px;margin-left:auto;margin-right:auto}
+.steps-row{display:flex;gap:40px;justify-content:center;margin:56px 0;flex-wrap:wrap}
+.step{text-align:center;max-width:180px}
+.step-num{font-family:'Syne',sans-serif;font-size:52px;font-weight:800;color:var(--cream);line-height:1;margin-bottom:8px}
+.step h3{font-family:'Syne',sans-serif;font-size:15px;font-weight:700;margin-bottom:6px}
+.step p{font-size:13px;color:var(--muted);line-height:1.5}
+#upload-section{background:var(--ink);padding:80px 24px}
+.upload-inner{max-width:600px;margin:0 auto}
+.section-label{font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#f5a623;margin-bottom:10px}
+.section-title{font-family:'Syne',sans-serif;font-size:clamp(26px,3.5vw,38px);font-weight:800;letter-spacing:-1px;color:#fff;margin-bottom:32px}
+.card{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:36px}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.fg{margin-bottom:18px}
+.fg label{display:block;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:7px}
+.fg input{width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);color:#fff;padding:12px 15px;border-radius:9px;font-family:'Instrument Sans',sans-serif;font-size:14px;outline:none;transition:border-color .2s}
+.fg input::placeholder{color:rgba(255,255,255,.25)}
+.fg input:focus{border-color:#f5a623}
+.drop-zone{border:2px dashed rgba(255,255,255,.18);border-radius:12px;padding:32px 20px;text-align:center;cursor:pointer;transition:border-color .2s,background .2s;position:relative;margin-bottom:18px}
+.drop-zone:hover,.drop-zone.over{border-color:#f5a623;background:rgba(245,166,35,.06)}
+.drop-zone input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.drop-icon{font-size:34px;margin-bottom:8px}
+.drop-title{font-size:15px;font-weight:600;color:#fff;margin-bottom:3px}
+.drop-sub{font-size:12px;color:rgba(255,255,255,.35)}
+.drop-file{margin-top:8px;font-size:13px;color:#f5a623;font-weight:600;display:none}
+.prog-wrap{display:none;margin-bottom:16px}
+.prog-top{display:flex;justify-content:space-between;font-size:12px;color:rgba(255,255,255,.5);margin-bottom:6px}
+.prog-bar{height:4px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden}
+.prog-fill{height:100%;background:#f5a623;border-radius:4px;width:0%;transition:width .4s ease}
+.submit-btn{width:100%;background:var(--accent);color:#fff;border:none;border-radius:10px;padding:15px;font-family:'Instrument Sans',sans-serif;font-size:15px;font-weight:700;cursor:pointer;transition:background .2s}
+.submit-btn:hover:not(:disabled){background:#ff5a1f}
+.submit-btn:disabled{opacity:.5;cursor:not-allowed}
+.err{display:none;background:rgba(232,68,10,.15);border:1px solid rgba(232,68,10,.3);border-radius:9px;padding:12px 16px;font-size:13px;color:#ff9070;margin-top:14px}
+.result{display:none;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:26px;margin-top:22px;text-align:center}
+.result-icon{font-size:46px;margin-bottom:10px}
+.result h3{font-family:'Syne',sans-serif;font-size:20px;color:#fff;font-weight:800;margin-bottom:6px}
+.result p{font-size:13px;color:rgba(255,255,255,.45);margin-bottom:18px}
+.link-wrap{display:flex;gap:8px;align-items:stretch;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.1);border-radius:9px;padding:4px 4px 4px 14px;margin-bottom:14px}
+#genLink{flex:1;background:none;border:none;color:#f5a623;font-size:12px;font-family:'Instrument Sans',sans-serif;outline:none;cursor:text;word-break:break-all}
+.copy-btn{background:var(--accent);color:#fff;border:none;border-radius:6px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+.copy-btn:hover{background:#ff5a1f}
+.open-btn{display:block;width:100%;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.12);border-radius:9px;padding:12px;font-family:'Instrument Sans',sans-serif;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;transition:background .2s}
+.open-btn:hover{background:rgba(255,255,255,.14)}
+footer{border-top:1px solid var(--border);padding:28px 48px;display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted)}
+.footer-logo{font-family:'Syne',sans-serif;font-weight:800;font-size:16px;color:var(--ink);text-decoration:none}
+.footer-logo span{color:var(--accent)}
+@media(max-width:640px){nav{padding:14px 20px}.hero{padding:110px 20px 60px}#upload-section{padding:60px 16px}.card{padding:24px}.frow{grid-template-columns:1fr}footer{flex-direction:column;gap:10px;padding:20px;text-align:center}}
+</style>
+</head>
+<body>
+<nav>
+  <a href="#" class="logo">Catálogo<span>PRO</span></a>
+</nav>
+
+<section class="hero">
+  <div class="badge"><span></span> Powered by IA · 100% gratuito</div>
+  <h1>Seu catálogo PDF vira uma <em>loja online</em> em segundos</h1>
+  <p>Envie qualquer catálogo em PDF. Nossa IA identifica os produtos automaticamente e adiciona botões de compra. Compartilhe o link — seu cliente faz o pedido direto pelo WhatsApp.</p>
+  <div class="steps-row">
+    <div class="step"><div class="step-num">01</div><h3>Envie o PDF</h3><p>Qualquer catálogo, qualquer layout</p></div>
+    <div class="step"><div class="step-num">02</div><h3>Compartilhe</h3><p>Receba o link em segundos</p></div>
+    <div class="step"><div class="step-num">03</div><h3>Receba pedidos</h3><p>IA detecta produtos automaticamente</p></div>
+  </div>
+</section>
+
+<section id="upload-section">
+  <div class="upload-inner">
+    <div class="section-label">Criar catálogo</div>
+    <div class="section-title">Gere seu link agora</div>
+    <div class="card">
+      <div class="frow">
+        <div class="fg"><label>Nome do catálogo *</label><input type="text" id="catName" placeholder="Ex: Catálogo 2026"></div>
+        <div class="fg"><label>Seu WhatsApp *</label><input type="tel" id="catWpp" placeholder="5516999999999"></div>
+      </div>
+      <div class="fg">
+        <label>Arquivo PDF *</label>
+        <div class="drop-zone" id="dropZone">
+          <input type="file" id="pdfFile" accept="application/pdf,.pdf">
+          <div class="drop-icon">📄</div>
+          <div class="drop-title">Arraste o PDF ou clique para selecionar</div>
+          <div class="drop-sub">Máximo 30MB</div>
+          <div class="drop-file" id="dropFile"></div>
+        </div>
+      </div>
+      <div class="prog-wrap" id="progWrap">
+        <div class="prog-top"><span id="progLabel">Enviando...</span><span id="progPct">0%</span></div>
+        <div class="prog-bar"><div class="prog-fill" id="progFill"></div></div>
+      </div>
+      <button class="submit-btn" id="submitBtn" onclick="handleSubmit()">✦ Gerar link do catálogo</button>
+      <div class="err" id="errBox"></div>
+    </div>
+    <div class="result" id="resultBox">
+      <div class="result-icon">🎉</div>
+      <h3>Catálogo publicado!</h3>
+      <p>Compartilhe o link abaixo com seus clientes</p>
+      <div class="link-wrap"><input type="text" id="genLink" readonly><button class="copy-btn" onclick="copyLink()">Copiar</button></div>
+      <a id="openBtn" class="open-btn" target="_blank">Abrir catálogo ↗</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <a href="#" class="footer-logo">Catálogo<span>PRO</span></a>
+  <span>Feito para vendedores brasileiros 🇧🇷</span>
+</footer>
+
+<script>
+var SUPABASE_URL      = 'https://jzparydgucxsqlofhcut.supabase.co';
+var SUPABASE_ANON_KEY = 'sb_publishable_YD-57J7SDvla4vKPS45xCg_bNTGJTpu';
+var GROQ_KEY          = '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';
+var CATALOG_PAGE      = 'catalogo.html';
+
+var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// Drag & drop
+var dz = document.getElementById('dropZone');
+dz.addEventListener('dragover',  function(e){e.preventDefault();dz.classList.add('over');});
+dz.addEventListener('dragleave', function(){dz.classList.remove('over');});
+dz.addEventListener('drop', function(e){
+  e.preventDefault(); dz.classList.remove('over');
+  var f = e.dataTransfer.files[0];
+  if(f){ document.getElementById('pdfFile').files = e.dataTransfer.files; showFile(f.name); }
+});
+document.getElementById('pdfFile').addEventListener('change', function(e){
+  if(e.target.files[0]) showFile(e.target.files[0].name);
+});
+function showFile(n){
+  var el = document.getElementById('dropFile');
+  el.textContent = '✓ ' + n; el.style.display = 'block';
+}
+
+function setProgress(label, pct){
+  document.getElementById('progWrap').style.display = 'block';
+  document.getElementById('progLabel').textContent  = label;
+  document.getElementById('progPct').textContent    = pct + '%';
+  document.getElementById('progFill').style.width   = pct + '%';
+}
+
+function showErr(msg){
+  var el = document.getElementById('errBox');
+  el.textContent = msg; el.style.display = 'block';
+  document.getElementById('submitBtn').disabled = false;
+  document.getElementById('progWrap').style.display = 'none';
+}
+
+function genSlug(){
+  return Math.random().toString(36).slice(2,8) + Math.random().toString(36).slice(2,6);
+}
+
+async function handleSubmit(){
+  var name = document.getElementById('catName').value.trim();
+  var wpp  = document.getElementById('catWpp').value.trim().replace(/\D/g,'');
+  var file = document.getElementById('pdfFile').files[0];
+
+  document.getElementById('errBox').style.display = 'none';
+  if(!name) return showErr('Informe o nome do catálogo.');
+  if(!wpp)  return showErr('Informe seu WhatsApp com código do país (ex: 5516999999999).');
+  if(!file) return showErr('Selecione um arquivo PDF.');
+  if(file.size > 31457280) return showErr('Arquivo muito grande (máximo 30MB).');
+
+  document.getElementById('submitBtn').disabled = true;
+
+  try {
+    // 1. Upload PDF to Supabase Storage
+    setProgress('Enviando PDF...', 30);
+    var id  = genSlug();
+    var filename = id + '.pdf';
+
+    var {error: upErr} = await sb.storage
+      .from('pdfs')
+      .upload(filename, file, {contentType: 'application/pdf'});
+
+    if(upErr) throw new Error('Erro no upload: ' + upErr.message);
+
+    var {data: urlData} = sb.storage.from('pdfs').getPublicUrl(filename);
+
+    // 2. Save catalog metadata to database
+    // products_json = empty array — will be filled by the viewer on demand
+    setProgress('Salvando catálogo...', 70);
+    var {error: dbErr} = await sb.from('catalogs').insert({
+      slug:          id,
+      name:          name,
+      whatsapp:      wpp,
+      pdf_url:       urlData.publicUrl,
+      products_json: JSON.stringify([]),
+      layout_json:   JSON.stringify({groqKey: GROQ_KEY})
+    });
+
+    if(dbErr) throw new Error('Erro ao salvar: ' + dbErr.message);
+
+    // 3. Done — link is ready
+    setProgress('Pronto!', 100);
+
+    var catUrl = window.location.origin +
+                 window.location.pathname.replace('index.html','') +
+                 CATALOG_PAGE + '?id=' + id;
+
+    document.getElementById('genLink').value = catUrl;
+    document.getElementById('openBtn').href  = catUrl;
+    document.getElementById('resultBox').style.display = 'block';
+    document.getElementById('progWrap').style.display  = 'none';
+    document.getElementById('resultBox').scrollIntoView({behavior:'smooth', block:'center'});
+
+  } catch(err){
+    showErr('Erro: ' + err.message);
+  }
+}
+
+function copyLink(){
+  var inp = document.getElementById('genLink');
+  inp.select(); inp.setSelectionRange(0,99999);
+  navigator.clipboard.writeText(inp.value).catch(function(){ document.execCommand('copy'); });
+  var btn = document.querySelector('.copy-btn');
+  btn.textContent = '✓ Copiado!';
+  setTimeout(function(){ btn.textContent = 'Copiar'; }, 2000);
+}
+</script>
+</body>
+</html>
